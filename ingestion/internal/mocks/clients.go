@@ -36,7 +36,7 @@ type InvalidStore struct {
 	Err        error
 }
 
-func (m *InvalidStore) Save(_ interface{}, reason string) error {
+func (m *InvalidStore) Save(_ context.Context, _ interface{}, reason string) error {
 	m.SaveCount++
 	m.LastReason = reason
 	return m.Err
@@ -46,6 +46,6 @@ func (m *InvalidStore) Save(_ interface{}, reason string) error {
 // Используется для проверки что ошибка сохранения не блокирует ответ клиенту.
 type FailingInvalidStore struct{}
 
-func (f *FailingInvalidStore) Save(_ interface{}, _ string) error {
+func (f *FailingInvalidStore) Save(_ context.Context, _ interface{}, _ string) error {
 	return fmt.Errorf("db write failed")
 }

@@ -1,0 +1,6 @@
+.git
+.bin
+.logs
+.pids
+**/*.test
+**/__pycache__

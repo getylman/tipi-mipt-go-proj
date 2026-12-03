@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"fmt"
+	"github.com/cloud-pricer/shared/telemetry"
 
 	"github.com/cloud-pricer/shared/types"
 )
@@ -57,6 +58,7 @@ func (s *Service) Process(ctx context.Context, req *types.UsageRequest) (*types.
 		return nil, fmt.Errorf("save consumption: %w", err)
 	}
 
+	telemetry.RecordItems(ctx, "usage", len(req.Items))
 	return &types.UsageResponse{
 		Status:     "ok",
 		UserID:     req.UserID,

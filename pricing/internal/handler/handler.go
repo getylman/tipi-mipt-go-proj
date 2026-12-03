@@ -30,22 +30,22 @@ func New(
 func (h *Handler) Usage(w http.ResponseWriter, r *http.Request) {
 	var req types.UsageRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.log.Warn("usage: decode failed", "error", err)
+		h.log.WarnContext(r.Context(), "usage: decode failed", "error", err)
 		apierror.ValidationError(w, "invalid JSON body", nil)
 		return
 	}
 
 	log := h.log.With("user_id", req.UserID, "items_count", len(req.Items))
-	log.Info("usage request received")
+	log.InfoContext(r.Context(), "usage request received")
 
 	resp, err := h.usage.Process(r.Context(), &req)
 	if err != nil {
-		log.Error("usage processing failed", "error", err)
+		log.ErrorContext(r.Context(), "usage processing failed", "error", err)
 		apierror.InternalError(w, err.Error())
 		return
 	}
 
-	log.Info("usage saved", "total_price", resp.TotalPrice)
+	log.InfoContext(r.Context(), "usage saved", "total_price", resp.TotalPrice)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
 }
@@ -53,21 +53,21 @@ func (h *Handler) Usage(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Estimate(w http.ResponseWriter, r *http.Request) {
 	var req types.EstimateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		h.log.Warn("estimate: decode failed", "error", err)
+		h.log.WarnContext(r.Context(), "estimate: decode failed", "error", err)
 		apierror.ValidationError(w, "invalid JSON body", nil)
 		return
 	}
 
-	h.log.Info("estimate request received", "items_count", len(req.Items))
+	h.log.InfoContext(r.Context(), "estimate request received", "items_count", len(req.Items))
 
 	resp, err := h.estimate.Calculate(r.Context(), &req)
 	if err != nil {
-		h.log.Error("estimate failed", "error", err)
+		h.log.ErrorContext(r.Context(), "estimate failed", "error", err)
 		apierror.NotFoundError(w, err.Error(), nil)
 		return
 	}
 
-	h.log.Info("estimate calculated", "total_price", resp.TotalPrice)
+	h.log.InfoContext(r.Context(), "estimate calculated", "total_price", resp.TotalPrice)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
 }
@@ -75,7 +75,7 @@ func (h *Handler) Estimate(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	products, err := h.products.ListAll(r.Context())
 	if err != nil {
-		h.log.Error("list products failed", "error", err)
+		h.log.ErrorContext(r.Context(), "list products failed", "error", err)
 		apierror.InternalError(w, "failed to list products")
 		return
 	}

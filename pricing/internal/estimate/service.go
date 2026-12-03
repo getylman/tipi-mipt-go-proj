@@ -3,6 +3,7 @@ package estimate
 import (
 	"context"
 	"fmt"
+	"github.com/cloud-pricer/shared/telemetry"
 
 	"github.com/cloud-pricer/shared/types"
 )
@@ -46,6 +47,7 @@ func (s *Service) Calculate(ctx context.Context, req *types.EstimateRequest) (*t
 		total += itemTotal
 	}
 
+	telemetry.RecordItems(ctx, "estimate", len(req.Items))
 	return &types.EstimateResponse{
 		TotalPrice: round2(total),
 		Breakdown:  breakdown,

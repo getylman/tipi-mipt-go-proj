@@ -1,0 +1,555 @@
+{
+  "apiVersion": 1,
+  "groups": [
+    {
+      "orgId": 1,
+      "name": "ingestion-slo",
+      "folder": "Cloud Pricer",
+      "interval": "10s",
+      "rules": [
+        {
+          "uid": "ingestion-availability",
+          "title": "ingestion: availability SLO",
+          "condition": "C",
+          "for": "1m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "isPaused": false,
+          "labels": {
+            "service": "ingestion",
+            "severity": "warning",
+            "team": "cloud-pricer"
+          },
+          "annotations": {
+            "summary": "ingestion: availability objective violated",
+            "description": "Availability target 99% HTTP <500 / 5m; latency target 95% <=500ms / 5m. Check Grafana RED dashboard and correlated traces. Telemetry absence is evaluated separately.",
+            "runbook_url": "http://localhost:3000/d/cloud-pricer-ingestion",
+            "__dashboardUid__": "cloud-pricer-ingestion",
+            "__panelId__": "1"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "1 - ((sum(increase(http_server_request_duration_seconds_count{service_name=\"ingestion\",http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{service_name=\"ingestion\"}[5m])))",
+                "instant": true,
+                "range": false,
+                "intervalMs": 1000,
+                "maxDataPoints": 43200
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "conditions": []
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "type": "query",
+                    "evaluator": {
+                      "type": "lt",
+                      "params": [
+                        0.99
+                      ]
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "ingestion-latency",
+          "title": "ingestion: latency SLO",
+          "condition": "C",
+          "for": "1m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "isPaused": false,
+          "labels": {
+            "service": "ingestion",
+            "severity": "warning",
+            "team": "cloud-pricer"
+          },
+          "annotations": {
+            "summary": "ingestion: latency objective violated",
+            "description": "Availability target 99% HTTP <500 / 5m; latency target 95% <=500ms / 5m. Check Grafana RED dashboard and correlated traces. Telemetry absence is evaluated separately.",
+            "runbook_url": "http://localhost:3000/d/cloud-pricer-ingestion",
+            "__dashboardUid__": "cloud-pricer-ingestion",
+            "__panelId__": "2"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "sum(increase(http_server_request_duration_seconds_bucket{service_name=\"ingestion\",le=\"0.5\"}[5m])) / sum(increase(http_server_request_duration_seconds_count{service_name=\"ingestion\"}[5m]))",
+                "instant": true,
+                "range": false,
+                "intervalMs": 1000,
+                "maxDataPoints": 43200
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "conditions": []
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "type": "query",
+                    "evaluator": {
+                      "type": "lt",
+                      "params": [
+                        0.95
+                      ]
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "ingestion-telemetry-absent",
+          "title": "ingestion: telemetry-absent SLO",
+          "condition": "C",
+          "for": "1m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "isPaused": false,
+          "labels": {
+            "service": "ingestion",
+            "severity": "warning",
+            "team": "cloud-pricer"
+          },
+          "annotations": {
+            "summary": "ingestion: telemetry-absent objective violated",
+            "description": "Availability target 99% HTTP <500 / 5m; latency target 95% <=500ms / 5m. Check Grafana RED dashboard and correlated traces. Telemetry absence is evaluated separately.",
+            "runbook_url": "http://localhost:3000/d/cloud-pricer-ingestion",
+            "__dashboardUid__": "cloud-pricer-ingestion",
+            "__panelId__": "1"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "absent_over_time(http_server_request_duration_seconds_count{service_name=\"ingestion\"}[2m])",
+                "instant": true,
+                "range": false,
+                "intervalMs": 1000,
+                "maxDataPoints": 43200
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "conditions": []
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "type": "query",
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "orgId": 1,
+      "name": "pricing-slo",
+      "folder": "Cloud Pricer",
+      "interval": "10s",
+      "rules": [
+        {
+          "uid": "pricing-availability",
+          "title": "pricing: availability SLO",
+          "condition": "C",
+          "for": "1m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "isPaused": false,
+          "labels": {
+            "service": "pricing",
+            "severity": "warning",
+            "team": "cloud-pricer"
+          },
+          "annotations": {
+            "summary": "pricing: availability objective violated",
+            "description": "Availability target 99% HTTP <500 / 5m; latency target 95% <=500ms / 5m. Check Grafana RED dashboard and correlated traces. Telemetry absence is evaluated separately.",
+            "runbook_url": "http://localhost:3000/d/cloud-pricer-pricing",
+            "__dashboardUid__": "cloud-pricer-pricing",
+            "__panelId__": "1"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "1 - ((sum(increase(http_server_request_duration_seconds_count{service_name=\"pricing\",http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(increase(http_server_request_duration_seconds_count{service_name=\"pricing\"}[5m])))",
+                "instant": true,
+                "range": false,
+                "intervalMs": 1000,
+                "maxDataPoints": 43200
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "conditions": []
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "type": "query",
+                    "evaluator": {
+                      "type": "lt",
+                      "params": [
+                        0.99
+                      ]
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "pricing-latency",
+          "title": "pricing: latency SLO",
+          "condition": "C",
+          "for": "1m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "isPaused": false,
+          "labels": {
+            "service": "pricing",
+            "severity": "warning",
+            "team": "cloud-pricer"
+          },
+          "annotations": {
+            "summary": "pricing: latency objective violated",
+            "description": "Availability target 99% HTTP <500 / 5m; latency target 95% <=500ms / 5m. Check Grafana RED dashboard and correlated traces. Telemetry absence is evaluated separately.",
+            "runbook_url": "http://localhost:3000/d/cloud-pricer-pricing",
+            "__dashboardUid__": "cloud-pricer-pricing",
+            "__panelId__": "2"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "sum(increase(http_server_request_duration_seconds_bucket{service_name=\"pricing\",le=\"0.5\"}[5m])) / sum(increase(http_server_request_duration_seconds_count{service_name=\"pricing\"}[5m]))",
+                "instant": true,
+                "range": false,
+                "intervalMs": 1000,
+                "maxDataPoints": 43200
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "conditions": []
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "type": "query",
+                    "evaluator": {
+                      "type": "lt",
+                      "params": [
+                        0.95
+                      ]
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "uid": "pricing-telemetry-absent",
+          "title": "pricing: telemetry-absent SLO",
+          "condition": "C",
+          "for": "1m",
+          "noDataState": "OK",
+          "execErrState": "Error",
+          "isPaused": false,
+          "labels": {
+            "service": "pricing",
+            "severity": "warning",
+            "team": "cloud-pricer"
+          },
+          "annotations": {
+            "summary": "pricing: telemetry-absent objective violated",
+            "description": "Availability target 99% HTTP <500 / 5m; latency target 95% <=500ms / 5m. Check Grafana RED dashboard and correlated traces. Telemetry absence is evaluated separately.",
+            "runbook_url": "http://localhost:3000/d/cloud-pricer-pricing",
+            "__dashboardUid__": "cloud-pricer-pricing",
+            "__panelId__": "1"
+          },
+          "data": [
+            {
+              "refId": "A",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "prometheus",
+              "model": {
+                "refId": "A",
+                "expr": "absent_over_time(http_server_request_duration_seconds_count{service_name=\"pricing\"}[2m])",
+                "instant": true,
+                "range": false,
+                "intervalMs": 1000,
+                "maxDataPoints": 43200
+              }
+            },
+            {
+              "refId": "B",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "B",
+                "type": "reduce",
+                "expression": "A",
+                "reducer": "last",
+                "conditions": []
+              }
+            },
+            {
+              "refId": "C",
+              "relativeTimeRange": {
+                "from": 0,
+                "to": 0
+              },
+              "datasourceUid": "__expr__",
+              "model": {
+                "refId": "C",
+                "type": "threshold",
+                "expression": "B",
+                "conditions": [
+                  {
+                    "type": "query",
+                    "evaluator": {
+                      "type": "gt",
+                      "params": [
+                        0
+                      ]
+                    },
+                    "operator": {
+                      "type": "and"
+                    },
+                    "reducer": {
+                      "type": "last"
+                    },
+                    "query": {
+                      "params": [
+                        "C"
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
