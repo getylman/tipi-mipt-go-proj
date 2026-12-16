@@ -18,7 +18,6 @@ func newHandler(pricing *mocks.PricingClient, inv *mocks.InvalidStore) *handler.
 	return handler.New(nil, validator.New(50), pricing, inv)
 }
 
-
 func TestHandler_Usage_Success(t *testing.T) {
 	pricing := &mocks.PricingClient{
 		UsageResp: &types.UsageResponse{
@@ -29,10 +28,10 @@ func TestHandler_Usage_Success(t *testing.T) {
 		},
 	}
 	inv := &mocks.InvalidStore{}
-	h   := newHandler(pricing, inv)
+	h := newHandler(pricing, inv)
 
 	body := `{"user_id":"550e8400-e29b-41d4-a716-446655440000","items":[{"product_id":"vcpu","quantity":4}]}`
-	req  := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -57,11 +56,11 @@ func TestHandler_Usage_Success(t *testing.T) {
 
 func TestHandler_Usage_ValidationError_EmptyUserID(t *testing.T) {
 	pricing := &mocks.PricingClient{}
-	inv     := &mocks.InvalidStore{}
-	h       := newHandler(pricing, inv)
+	inv := &mocks.InvalidStore{}
+	h := newHandler(pricing, inv)
 
 	body := `{"user_id":"","items":[{"product_id":"vcpu","quantity":4}]}`
-	req  := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -87,10 +86,10 @@ func TestHandler_Usage_ValidationError_EmptyUserID(t *testing.T) {
 
 func TestHandler_Usage_ValidationError_EmptyItems(t *testing.T) {
 	inv := &mocks.InvalidStore{}
-	h   := newHandler(&mocks.PricingClient{}, inv)
+	h := newHandler(&mocks.PricingClient{}, inv)
 
 	body := `{"user_id":"550e8400-e29b-41d4-a716-446655440000","items":[]}`
-	req  := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -106,11 +105,11 @@ func TestHandler_Usage_ValidationError_EmptyItems(t *testing.T) {
 
 func TestHandler_Usage_PricingEngineDown(t *testing.T) {
 	pricing := &mocks.PricingClient{UsageErr: errors.New("connection refused")}
-	inv     := &mocks.InvalidStore{}
-	h       := newHandler(pricing, inv)
+	inv := &mocks.InvalidStore{}
+	h := newHandler(pricing, inv)
 
 	body := `{"user_id":"550e8400-e29b-41d4-a716-446655440000","items":[{"product_id":"vcpu","quantity":4}]}`
-	req  := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -126,7 +125,7 @@ func TestHandler_Usage_PricingEngineDown(t *testing.T) {
 }
 
 func TestHandler_Usage_InvalidJSON(t *testing.T) {
-	h   := newHandler(&mocks.PricingClient{}, &mocks.InvalidStore{})
+	h := newHandler(&mocks.PricingClient{}, &mocks.InvalidStore{})
 	req := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(`{broken`))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -143,7 +142,7 @@ func TestHandler_Usage_SaveInvalidFails_StillReturns400(t *testing.T) {
 	h := handler.New(nil, validator.New(50), &mocks.PricingClient{}, &mocks.FailingInvalidStore{})
 
 	body := `{"user_id":"","items":[]}`
-	req  := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -161,7 +160,7 @@ func TestHandler_Usage_ResponseContainsBreakdown(t *testing.T) {
 			UserID:     "550e8400-e29b-41d4-a716-446655440000",
 			TotalPrice: 22.80,
 			Breakdown: []types.UsageLineItem{
-				{ProductID: "vcpu",   Quantity: 4,  UnitPrice: 2.50, TotalPrice: 10.00},
+				{ProductID: "vcpu", Quantity: 4, UnitPrice: 2.50, TotalPrice: 10.00},
 				{ProductID: "ram_gb", Quantity: 16, UnitPrice: 0.80, TotalPrice: 12.80},
 			},
 		},
@@ -169,7 +168,7 @@ func TestHandler_Usage_ResponseContainsBreakdown(t *testing.T) {
 	h := newHandler(pricing, &mocks.InvalidStore{})
 
 	body := `{"user_id":"550e8400-e29b-41d4-a716-446655440000","items":[{"product_id":"vcpu","quantity":4},{"product_id":"ram_gb","quantity":16}]}`
-	req  := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/usage", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -183,7 +182,6 @@ func TestHandler_Usage_ResponseContainsBreakdown(t *testing.T) {
 	}
 }
 
-
 func TestHandler_Estimate_Success(t *testing.T) {
 	pricing := &mocks.PricingClient{
 		EstimateResp: &types.EstimateResponse{
@@ -194,7 +192,7 @@ func TestHandler_Estimate_Success(t *testing.T) {
 	h := newHandler(pricing, &mocks.InvalidStore{})
 
 	body := `{"items":[{"product_id":"vcpu","quantity":4}]}`
-	req  := httptest.NewRequest(http.MethodPost, "/v1/estimate", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/estimate", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -207,11 +205,11 @@ func TestHandler_Estimate_Success(t *testing.T) {
 
 func TestHandler_Estimate_ValidationError(t *testing.T) {
 	pricing := &mocks.PricingClient{}
-	inv     := &mocks.InvalidStore{}
-	h       := newHandler(pricing, inv)
+	inv := &mocks.InvalidStore{}
+	h := newHandler(pricing, inv)
 
 	body := `{"items":[]}`
-	req  := httptest.NewRequest(http.MethodPost, "/v1/estimate", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/estimate", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -230,10 +228,10 @@ func TestHandler_Estimate_ValidationError(t *testing.T) {
 
 func TestHandler_Estimate_PricingEngineDown(t *testing.T) {
 	pricing := &mocks.PricingClient{EstimateErr: errors.New("timeout")}
-	h       := newHandler(pricing, &mocks.InvalidStore{})
+	h := newHandler(pricing, &mocks.InvalidStore{})
 
 	body := `{"items":[{"product_id":"vcpu","quantity":4}]}`
-	req  := httptest.NewRequest(http.MethodPost, "/v1/estimate", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "/v1/estimate", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 
@@ -245,7 +243,7 @@ func TestHandler_Estimate_PricingEngineDown(t *testing.T) {
 }
 
 func TestHandler_Estimate_InvalidJSON(t *testing.T) {
-	h   := newHandler(&mocks.PricingClient{}, &mocks.InvalidStore{})
+	h := newHandler(&mocks.PricingClient{}, &mocks.InvalidStore{})
 	req := httptest.NewRequest(http.MethodPost, "/v1/estimate", strings.NewReader(`{bad`))
 	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
@@ -257,11 +255,10 @@ func TestHandler_Estimate_InvalidJSON(t *testing.T) {
 	}
 }
 
-
 func TestHandler_Health(t *testing.T) {
-	h   := newHandler(&mocks.PricingClient{}, &mocks.InvalidStore{})
+	h := newHandler(&mocks.PricingClient{}, &mocks.InvalidStore{})
 	req := httptest.NewRequest(http.MethodGet, "/health", nil)
-	w   := httptest.NewRecorder()
+	w := httptest.NewRecorder()
 
 	h.Health(w, req)
 

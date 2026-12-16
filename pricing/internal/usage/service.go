@@ -3,9 +3,9 @@ package usage
 import (
 	"context"
 	"fmt"
-	"math"
 	"github.com/cloud-pricer/pricing/internal/apperr"
 	"github.com/cloud-pricer/shared/telemetry"
+	"math"
 
 	"github.com/cloud-pricer/shared/types"
 )

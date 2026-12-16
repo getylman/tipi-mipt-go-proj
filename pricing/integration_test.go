@@ -65,8 +65,8 @@ func TestIntegration_Usage_FullFlow(t *testing.T) {
 	resp := postJSON(t, ingestionURL+"/v1/usage", types.UsageRequest{
 		UserID: "550e8400-e29b-41d4-a716-446655440099",
 		Items: []types.UsageItem{
-			{ProductID: "vcpu",    Quantity: 4},
-			{ProductID: "ram_gb",  Quantity: 16},
+			{ProductID: "vcpu", Quantity: 4},
+			{ProductID: "ram_gb", Quantity: 16},
 			{ProductID: "disk_gb", Quantity: 100},
 		},
 	})
@@ -97,7 +97,7 @@ func TestIntegration_Estimate_NothingSaved(t *testing.T) {
 
 	resp := postJSON(t, ingestionURL+"/v1/estimate", types.EstimateRequest{
 		Items: []types.UsageItem{
-			{ProductID: "vcpu",   Quantity: 4},
+			{ProductID: "vcpu", Quantity: 4},
 			{ProductID: "ram_gb", Quantity: 16},
 		},
 	})

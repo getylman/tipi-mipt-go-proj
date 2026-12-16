@@ -11,7 +11,6 @@ func newValidator() *validator.Validator {
 	return validator.New(50)
 }
 
-
 func TestValidateUsage_Valid(t *testing.T) {
 	err := newValidator().ValidateUsage(&types.UsageRequest{
 		UserID: "550e8400-e29b-41d4-a716-446655440000",
@@ -73,10 +72,10 @@ func TestValidateUsage_NegativeQuantity(t *testing.T) {
 }
 
 func TestValidateUsage_TooManyItems(t *testing.T) {
-	v     := validator.New(2) // лимит 2 элемента
+	v := validator.New(2) // лимит 2 элемента
 	items := []types.UsageItem{
-		{ProductID: "vcpu",    Quantity: 4},
-		{ProductID: "ram_gb",  Quantity: 16},
+		{ProductID: "vcpu", Quantity: 4},
+		{ProductID: "ram_gb", Quantity: 16},
 		{ProductID: "disk_gb", Quantity: 100},
 	}
 	err := v.ValidateUsage(&types.UsageRequest{
@@ -87,7 +86,6 @@ func TestValidateUsage_TooManyItems(t *testing.T) {
 		t.Error("expected error for too many items")
 	}
 }
-
 
 func TestValidateEstimate_Valid(t *testing.T) {
 	err := newValidator().ValidateEstimate(&types.EstimateRequest{
