@@ -90,7 +90,7 @@ liveness=200. `/health` сохранён как совместимый alias. П
 # без Colima — то же, что down
 ./observability.sh shutdown
 
-# 3. Нагрузка: длительность, целевой RPS, ошибки каждого N-го запроса
+# 3. Нагрузка: длительность, целевой RPS; FAILURE_EVERY=N — 404 на каждый N-й запрос
 LOAD_DURATION=300 LOAD_RPS=10 ./observability.sh load
 LOAD_DURATION=180 LOAD_RPS=5 FAILURE_EVERY=4 ./observability.sh load
 
@@ -135,7 +135,8 @@ LOAD_DURATION=180 LOAD_RPS=5 FAILURE_EVERY=4 ./observability.sh load
 | `otel-collector` | Пробы обоих сервисов=200 | API продолжает работать, доставка телеметрии прерывается и возобновляется после запуска Collector |
 
 Короткий прогон проверяет HTTP-поведение и восстановление. Для демонстрации
-availability-алёрта держите `pricing` или `pricing-db` выключенным не менее 90s.
+availability-алёрта используйте `demo pricing-db --hold 150`
+(см. «SLO и проверка алёртов»).
 При остановке самого Ingestion он не может отправлять HTTP 500 и свои метрики;
 для алёрта отсутствия телеметрии используйте `--hold 210` (окно 2m + for 1m
 и запас на evaluation). При отказе БД Ingestion рост HTTP 500 не ожидается.
@@ -154,16 +155,30 @@ RPS — целевой: генератор последовательный, т�
 Встроенный Grafana Alertmanager отправляет firing/resolved в локальный webhook.
 
 ```bash
-LOAD_DURATION=180 FAILURE_EVERY=4 ./observability.sh load
+./observability.sh demo pricing-db --hold 150
 ./observability.sh logs alert-receiver
 ```
 
-Каждый четвёртый запрос использует неизвестный product_id: текущая бизнес-логика
-возвращает 500 в Pricing usage и 502 в Ingestion. Это воспроизводит нарушение
-доступности обоих сервисов. В Grafana **Alerting → Alert rules** состояния
-переходят Normal → Pending → Firing; в логах alert-receiver появляется JSON
-уведомление. После прекращения ошибок нужно дождаться выхода ошибочных запросов
-из 5-минутного окна. Нормальная нагрузка: `LOAD_DURATION=360 ./observability.sh load`.
+Сценарий даёт 10s нормальной нагрузки, останавливает БД Pricing на 150s, затем
+запускает её и ещё 15s шлёт запросы; весь прогон занимает около 3 минут.
+Пока БД недоступна, Pricing отвечает 500, а Ingestion — 502, что нарушает
+доступность обоих сервисов. В Grafana **Alerting → Alert rules** состояния
+переходят Normal → Pending → Firing. Ориентиры от момента остановки БД:
+Pending через 20–30s, `ingestion: availability SLO` в Firing через ~80s,
+`pricing: availability SLO` — через ~90s; точное время зависит от фазы экспорта
+метрик и evaluation. В логах alert-receiver появляется JSON уведомление.
+
+Алёрты остаются в Firing после восстановления БД, пока ошибочные запросы не
+выйдут из 5-минутного окна: перед повторным показом подождите не менее 6 минут.
+Нормальная нагрузка: `LOAD_DURATION=360 ./observability.sh load`.
+
+Ответы 4xx бюджет доступности не расходуют. `FAILURE_EVERY=4` подставляет в каждый
+четвёртый запрос неизвестный product_id (оба сервиса отвечают 404), поэтому
+availability-алёрты от такой нагрузки не срабатывают:
+
+```bash
+LOAD_DURATION=180 FAILURE_EVERY=4 ./observability.sh load
+```
 Локальные данные PostgreSQL, Tempo, Loki, Prometheus и Grafana сохраняются в volumes;
 retention телеметрии — 7 дней. Порты опубликованы только на localhost.
 

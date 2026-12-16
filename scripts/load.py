@@ -42,8 +42,7 @@ def run(duration, rps, failure_every=0, stop_event=None, started_event=None):
         if usage:
             body['user_id'] = '11111111-1111-4111-8111-111111111111'
         if failure_every and n % failure_every == 0:
-            # Valid at ingestion, unknown to pricing: existing behavior gives 500/404
-            # at pricing and 502 at ingestion. No artificial failure endpoint needed.
+            # Passes ingestion validation; pricing answers 404, so this never counts against availability.
             body['items'][0]['product_id'] = 'unknown-demo-product'
         elif n % 10 == 0:
             body['items'] = []  # 400 rejection persisted in ingestion DB
