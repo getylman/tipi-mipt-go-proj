@@ -1,4 +1,4 @@
-"""Reversible fault demos on this project's Colima Compose stack."""
+"""Reversible fault demos on this project's Compose stack."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json

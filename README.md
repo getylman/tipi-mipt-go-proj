@@ -26,13 +26,15 @@ Ingestion Service (:8080)
     └── consumption
 ```
 
-## Observability: запуск через Colima
+## Observability: локальный запуск
 
-Требуются Colima, Docker CLI, Docker Compose (`docker-compose` или CLI plugin),
-Python 3 для сквозной проверки; Go ≥1.23 для локальных тестов.
+Требуются Docker CLI, доступный Docker daemon (Linux, WSL2, Docker Desktop или Colima),
+Docker Compose (CLI plugin `docker compose` или `docker-compose`),
+Python 3 для сквозной проверки; Go ≥1.23 для локальных тестов. Если установлена Colima, скрипт использует её
+socket и при необходимости запускает VM; иначе — текущий Docker daemon.
 
 ```bash
-./observability.sh up     # запускает Colima, собирает сервисы и поднимает весь стек
+./observability.sh up     # собирает сервисы и поднимает весь стек (с Colima — запускает и её)
 ./observability.sh load   # 120 секунд, 5 RPS; старт только после /readyz HTTP 200
 python3 scripts/verify.py # проверяет все сигналы и корреляцию через Grafana API
 ./observability.sh ps
@@ -79,12 +81,13 @@ liveness=200. `/health` сохранён как совместимый alias. П
 Все команды выполняются из корня проекта через `observability.sh`:
 
 ```bash
-# 1. Весь продукт и observability, включая запуск Colima
+# 1. Весь продукт и observability, включая запуск Colima, если она установлена
 ./observability.sh up
 
 # 2. Остановить весь проект, включая нагрузочные контейнеры, сохранив volumes
 ./observability.sh down
-# Остановить проект и саму VM Colima (это остановит и другие проекты в этой VM)
+# Остановить проект и VM Colima, если она установлена (остановит и другие проекты в этой VM);
+# без Colima — то же, что down
 ./observability.sh shutdown
 
 # 3. Нагрузка: длительность, целевой RPS, ошибки каждого N-го запроса
