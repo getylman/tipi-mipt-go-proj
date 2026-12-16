@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"github.com/cloud-pricer/pricing/internal/apperr"
 	"github.com/cloud-pricer/shared/telemetry"
 
 	"github.com/cloud-pricer/shared/types"
@@ -40,7 +41,7 @@ func (s *Service) Process(ctx context.Context, req *types.UsageRequest) (*types.
 	for _, item := range req.Items {
 		p, ok := products[item.ProductID]
 		if !ok {
-			return nil, fmt.Errorf("product %q not found", item.ProductID)
+			return nil, &apperr.ProductNotFoundError{ProductID: item.ProductID}
 		}
 		itemTotal := round2(item.Quantity * p.PricePerUnit)
 		breakdown = append(breakdown, types.UsageLineItem{

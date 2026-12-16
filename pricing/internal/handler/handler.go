@@ -2,9 +2,11 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
+	"github.com/cloud-pricer/pricing/internal/apperr"
 	"github.com/cloud-pricer/pricing/internal/estimate"
 	"github.com/cloud-pricer/pricing/internal/usage"
 	"github.com/cloud-pricer/shared/apierror"
@@ -51,7 +53,7 @@ func (h *Handler) Usage(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.usage.Process(r.Context(), &req)
 	if err != nil {
 		log.ErrorContext(r.Context(), "usage processing failed", "error", err)
-		apierror.InternalError(w, "internal server error")
+		respondError(w, err)
 		return
 	}
 
@@ -78,13 +80,22 @@ func (h *Handler) Estimate(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.estimate.Calculate(r.Context(), &req)
 	if err != nil {
 		h.log.ErrorContext(r.Context(), "estimate failed", "error", err)
-		apierror.NotFoundError(w, err.Error(), nil)
+		respondError(w, err)
 		return
 	}
 
 	h.log.InfoContext(r.Context(), "estimate calculated", "total_price", resp.TotalPrice)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+}
+
+func respondError(w http.ResponseWriter, err error) {
+	var notFound *apperr.ProductNotFoundError
+	if errors.As(err, &notFound) {
+		apierror.NotFoundError(w, notFound.Error(), nil)
+		return
+	}
+	apierror.InternalError(w, "internal server error")
 }
 
 func (h *Handler) ListProducts(w http.ResponseWriter, r *http.Request) {

@@ -121,3 +121,29 @@ func TestInternalErrorIsNotLeaked(t *testing.T) {
 		})
 	}
 }
+
+func TestUnknownProductIs404(t *testing.T) {
+	f := newFixture()
+	body := `{"user_id":"` + validUser + `","items":[{"product_id":"gpu_9090","quantity":1}]}`
+	for name, fn := range map[string]http.HandlerFunc{"usage": f.h.Usage, "estimate": f.h.Estimate} {
+		status, e := call(t, fn, body)
+		if status != http.StatusNotFound || e.Code != apierror.ErrNotFound || e.Message != `product "gpu_9090" not found` {
+			t.Errorf("%s: got %d %s %q", name, status, e.Code, e.Message)
+		}
+	}
+	if f.consumption.Called {
+		t.Error("consumption saved for an unknown product")
+	}
+}
+
+func TestEstimateStoreErrorIs500(t *testing.T) {
+	f := newFixture()
+	f.products.Err = errors.New("dial tcp: connection refused")
+	status, e := call(t, f.h.Estimate, validBody)
+	if status != http.StatusInternalServerError || e.Code != apierror.ErrInternal || e.Message != "internal server error" {
+		t.Fatalf("got %d %s %q", status, e.Code, e.Message)
+	}
+	if !strings.Contains(f.logs.String(), "connection refused") {
+		t.Error("full error is missing from the log")
+	}
+}

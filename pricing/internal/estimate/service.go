@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"github.com/cloud-pricer/pricing/internal/apperr"
 	"github.com/cloud-pricer/shared/telemetry"
 
 	"github.com/cloud-pricer/shared/types"
@@ -30,7 +31,7 @@ func (s *Service) Calculate(ctx context.Context, req *types.EstimateRequest) (*t
 
 	for _, item := range req.Items {
 		if _, ok := products[item.ProductID]; !ok {
-			return nil, fmt.Errorf("product %q not found", item.ProductID)
+			return nil, &apperr.ProductNotFoundError{ProductID: item.ProductID}
 		}
 	}
 

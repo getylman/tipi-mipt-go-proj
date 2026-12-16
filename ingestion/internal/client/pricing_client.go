@@ -9,8 +9,19 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/cloud-pricer/shared/apierror"
 	"github.com/cloud-pricer/shared/types"
 )
+
+type StatusError struct {
+	Status  int
+	Code    apierror.ErrorCode
+	Message string
+}
+
+func (e *StatusError) Error() string {
+	return fmt.Sprintf("pricing engine returned status %d: %s: %s", e.Status, e.Code, e.Message)
+}
 
 type PricingClient struct {
 	baseURL    string
@@ -49,6 +60,15 @@ func doPost[T any](ctx context.Context, c *PricingClient, path string, body inte
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusNotFound {
+		// A 400/404 without our error envelope is a misrouted request, not the caller's fault.
+		var e struct {
+			Error apierror.APIError `json:"error"`
+		}
+		if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Error.Code != "" {
+			return nil, &StatusError{Status: resp.StatusCode, Code: e.Error.Code, Message: e.Error.Message}
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("pricing engine returned status %d", resp.StatusCode)
 	}

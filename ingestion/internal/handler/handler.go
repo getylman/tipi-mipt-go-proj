@@ -3,10 +3,12 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 
+	"github.com/cloud-pricer/ingestion/internal/client"
 	"github.com/cloud-pricer/ingestion/internal/validator"
 	"github.com/cloud-pricer/shared/apierror"
 	"github.com/cloud-pricer/shared/types"
@@ -52,7 +54,7 @@ func (h *Handler) Usage(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.pricing.Usage(r.Context(), &req)
 	if err != nil {
 		h.log.ErrorContext(r.Context(), "usage: upstream error", "error", err)
-		apierror.UpstreamError(w, "pricing engine unavailable")
+		respondPricingError(w, err)
 		return
 	}
 
@@ -84,13 +86,22 @@ func (h *Handler) Estimate(w http.ResponseWriter, r *http.Request) {
 	resp, err := h.pricing.Estimate(r.Context(), &req)
 	if err != nil {
 		h.log.ErrorContext(r.Context(), "estimate: upstream error", "error", err)
-		apierror.UpstreamError(w, "pricing engine unavailable")
+		respondPricingError(w, err)
 		return
 	}
 
 	h.log.InfoContext(r.Context(), "estimate: done", "total", resp.TotalPrice)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+}
+
+func respondPricingError(w http.ResponseWriter, err error) {
+	var se *client.StatusError
+	if errors.As(err, &se) {
+		apierror.Respond(w, se.Status, se.Code, se.Message, nil)
+		return
+	}
+	apierror.UpstreamError(w, "pricing engine unavailable")
 }
 
 func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {

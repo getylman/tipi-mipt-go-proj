@@ -30,6 +30,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/UsageResponse'}
         '400': {$ref: '#/components/responses/Validation'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/Internal'}
         '502': {$ref: '#/components/responses/Upstream'}
   /v1/estimate:
@@ -49,6 +50,7 @@ paths:
               schema: {$ref: '#/components/schemas/EstimateResponse'}
         '400': {$ref: '#/components/responses/Validation'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/Internal'}
         '502': {$ref: '#/components/responses/Upstream'}
   /v1/products:
     servers: [{url: 'http://localhost:8081', description: Pricing only}]
@@ -176,22 +178,22 @@ components:
             properties:
               status: {type: string, enum: [ok]}
     Validation:
-      description: Invalid JSON or Ingestion validation failed
+      description: Invalid JSON or request validation failed
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
     Internal:
-      description: Pricing database, UUID, or unknown usage product failure
+      description: Pricing internal failure, such as a database error
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
     NotFound:
-      description: Pricing estimate calculation failed
+      description: Unknown product
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
     Upstream:
-      description: Ingestion cannot obtain successful Pricing response
+      description: Pricing is unreachable, timed out, or returned an unexpected response
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}

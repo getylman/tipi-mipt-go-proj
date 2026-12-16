@@ -160,8 +160,7 @@ func TestIntegration_UnknownProduct_Returns4xx(t *testing.T) {
 	})
 	defer resp.Body.Close()
 
-	// Pricing вернёт 404 или 500 — в любом случае не 200
-	if resp.StatusCode == http.StatusOK {
-		t.Error("expected non-200 for unknown product")
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("status = %d, want 404", resp.StatusCode)
 	}
 }
