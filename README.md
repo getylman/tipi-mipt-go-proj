@@ -26,6 +26,11 @@ Ingestion Service (:8080)
     └── consumption
 ```
 
+## Демо со скриншотами
+
+[docs/demo/index.html](docs/demo/index.html) — пошаговый показ: нагрузка, ошибки клиента, трейс, авария БД и алерты.
+Файл самодостаточный, открывается в браузере; скриншоты отдельно лежат в [docs/demo/img/](docs/demo/img/).
+
 ## Observability: локальный запуск
 
 Требуются Docker CLI, доступный Docker daemon (Linux, WSL2, Docker Desktop или Colima),
