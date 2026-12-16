@@ -3,6 +3,7 @@ package usage
 import (
 	"context"
 	"fmt"
+	"math"
 	"github.com/cloud-pricer/shared/telemetry"
 
 	"github.com/cloud-pricer/shared/types"
@@ -67,4 +68,4 @@ func (s *Service) Process(ctx context.Context, req *types.UsageRequest) (*types.
 	}, nil
 }
 
-func round2(v float64) float64 { return float64(int(v*100+0.5)) / 100 }
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
