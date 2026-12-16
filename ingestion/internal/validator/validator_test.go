@@ -116,3 +116,13 @@ func TestValidateEstimate_EmptyItems(t *testing.T) {
 		t.Error("expected error for empty items")
 	}
 }
+
+func TestValidateUsage_NonUUIDUserID(t *testing.T) {
+	req := &types.UsageRequest{
+		UserID: "not-a-uuid",
+		Items:  []types.UsageItem{{ProductID: "vcpu", Quantity: 1}},
+	}
+	if err := validator.New(10).ValidateUsage(req); err == nil {
+		t.Error("expected error for non-UUID user_id")
+	}
+}

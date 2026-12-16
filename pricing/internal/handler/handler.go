@@ -9,6 +9,7 @@ import (
 	"github.com/cloud-pricer/pricing/internal/usage"
 	"github.com/cloud-pricer/shared/apierror"
 	"github.com/cloud-pricer/shared/types"
+	"github.com/cloud-pricer/shared/validate"
 )
 
 type Handler struct {
@@ -35,13 +36,22 @@ func (h *Handler) Usage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !validate.IsUUID(req.UserID) {
+		apierror.ValidationError(w, "user_id must be a valid UUID", nil)
+		return
+	}
+	if err := validateItems(req.Items); err != nil {
+		apierror.ValidationError(w, err.Error(), nil)
+		return
+	}
+
 	log := h.log.With("user_id", req.UserID, "items_count", len(req.Items))
 	log.InfoContext(r.Context(), "usage request received")
 
 	resp, err := h.usage.Process(r.Context(), &req)
 	if err != nil {
 		log.ErrorContext(r.Context(), "usage processing failed", "error", err)
-		apierror.InternalError(w, err.Error())
+		apierror.InternalError(w, "internal server error")
 		return
 	}
 
@@ -55,6 +65,11 @@ func (h *Handler) Estimate(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		h.log.WarnContext(r.Context(), "estimate: decode failed", "error", err)
 		apierror.ValidationError(w, "invalid JSON body", nil)
+		return
+	}
+
+	if err := validateItems(req.Items); err != nil {
+		apierror.ValidationError(w, err.Error(), nil)
 		return
 	}
 

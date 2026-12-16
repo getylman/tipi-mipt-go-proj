@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/cloud-pricer/shared/types"
+	"github.com/cloud-pricer/shared/validate"
 )
 
 type Validator struct {
@@ -18,6 +19,9 @@ func New(maxItems int) *Validator {
 func (v *Validator) ValidateUsage(req *types.UsageRequest) error {
 	if req.UserID == "" {
 		return fmt.Errorf("user_id is required")
+	}
+	if !validate.IsUUID(req.UserID) {
+		return fmt.Errorf("user_id must be a valid UUID")
 	}
 	return v.validateItems(req.Items)
 }
