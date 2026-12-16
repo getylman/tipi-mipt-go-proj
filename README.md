@@ -164,8 +164,8 @@ RPS — целевой: генератор последовательный, т�
 Пока БД недоступна, Pricing отвечает 500, а Ingestion — 502, что нарушает
 доступность обоих сервисов. В Grafana **Alerting → Alert rules** состояния
 переходят Normal → Pending → Firing. Ориентиры от момента остановки БД:
-Pending через 20–30s, `ingestion: availability SLO` в Firing через ~80s,
-`pricing: availability SLO` — через ~90s; точное время зависит от фазы экспорта
+Pending через 15–30s, `ingestion: availability SLO` и `pricing: availability SLO`
+в Firing через 75–90s; точное время зависит от фазы экспорта
 метрик и evaluation. В логах alert-receiver появляется JSON уведомление.
 
 Алёрты остаются в Firing после восстановления БД, пока ошибочные запросы не
