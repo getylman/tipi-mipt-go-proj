@@ -102,3 +102,6 @@ compose.local.yaml
 compose.local.yml
 docker-compose.override.yaml
 docker-compose.local.yaml
+
+/ingestion/checkconfig
+/pricing/checkconfig
