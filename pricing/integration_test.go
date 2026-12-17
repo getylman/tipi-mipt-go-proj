@@ -1,15 +1,8 @@
 // Интеграционный тест всей системы через реальный HTTP.
-// Запускает оба сервиса как процессы и проверяет их взаимодействие.
-// Требует запущенных БД (make _db-start) или пропускается если сервисы недоступны.
+// Требует запущенных сервисов, иначе пропускается:
 //
-// Запуск с живыми сервисами:
-//
-//	make run
-//	cd pricing && go test ./tests/... -v
-//
-// Или только быстрая проверка без сервисов (тест сам пропустит):
-//
-//	cd pricing && go test ./tests/... -v -run TestIntegration
+//	./observability.sh up
+//	(cd pricing && go test -count=1 -v .)
 package integration_test
 
 import (
@@ -72,8 +65,8 @@ func TestIntegration_Usage_FullFlow(t *testing.T) {
 	resp := postJSON(t, ingestionURL+"/v1/usage", types.UsageRequest{
 		UserID: "550e8400-e29b-41d4-a716-446655440099",
 		Items: []types.UsageItem{
-			{ProductID: "vcpu",    Quantity: 4},
-			{ProductID: "ram_gb",  Quantity: 16},
+			{ProductID: "vcpu", Quantity: 4},
+			{ProductID: "ram_gb", Quantity: 16},
 			{ProductID: "disk_gb", Quantity: 100},
 		},
 	})
@@ -104,7 +97,7 @@ func TestIntegration_Estimate_NothingSaved(t *testing.T) {
 
 	resp := postJSON(t, ingestionURL+"/v1/estimate", types.EstimateRequest{
 		Items: []types.UsageItem{
-			{ProductID: "vcpu",   Quantity: 4},
+			{ProductID: "vcpu", Quantity: 4},
 			{ProductID: "ram_gb", Quantity: 16},
 		},
 	})
@@ -160,8 +153,7 @@ func TestIntegration_UnknownProduct_Returns4xx(t *testing.T) {
 	})
 	defer resp.Body.Close()
 
-	// Pricing вернёт 404 или 500 — в любом случае не 200
-	if resp.StatusCode == http.StatusOK {
-		t.Error("expected non-200 for unknown product")
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("status = %d, want 404", resp.StatusCode)
 	}
 }

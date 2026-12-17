@@ -17,11 +17,11 @@ func newSvc(p *mocks.ProductStore, u *mocks.UserStore, c *mocks.ConsumptionStore
 func TestService_Process_Success(t *testing.T) {
 	productsMock := &mocks.ProductStore{
 		Products: map[string]types.Product{
-			"vcpu":   {ID: "vcpu",   PricePerUnit: 2.50},
+			"vcpu":   {ID: "vcpu", PricePerUnit: 2.50},
 			"ram_gb": {ID: "ram_gb", PricePerUnit: 0.80},
 		},
 	}
-	usersMock       := &mocks.UserStore{}
+	usersMock := &mocks.UserStore{}
 	consumptionMock := &mocks.ConsumptionStore{}
 
 	resp, err := newSvc(productsMock, usersMock, consumptionMock).Process(
@@ -29,7 +29,7 @@ func TestService_Process_Success(t *testing.T) {
 		&types.UsageRequest{
 			UserID: "550e8400-e29b-41d4-a716-446655440000",
 			Items: []types.UsageItem{
-				{ProductID: "vcpu",   Quantity: 4},  // 4 × 2.50 = 10.00
+				{ProductID: "vcpu", Quantity: 4},    // 4 × 2.50 = 10.00
 				{ProductID: "ram_gb", Quantity: 16}, // 16 × 0.80 = 12.80
 			},
 		},
@@ -96,7 +96,7 @@ func TestService_Process_DBError_OnGetProducts(t *testing.T) {
 }
 
 func TestService_Process_DBError_OnUpsertUser(t *testing.T) {
-	dbErr        := errors.New("user insert failed")
+	dbErr := errors.New("user insert failed")
 	consumptionMock := &mocks.ConsumptionStore{}
 
 	_, err := newSvc(

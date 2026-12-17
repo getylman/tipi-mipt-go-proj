@@ -12,5 +12,5 @@ type PricingClient interface {
 }
 
 type InvalidStore interface {
-	Save(rawPayload interface{}, errorReason string) error
+	Save(ctx context.Context, rawPayload interface{}, errorReason string) error
 }

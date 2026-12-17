@@ -1,0 +1,124 @@
+name: cloud-pricer
+x-app-env: &app-env
+  ENVIRONMENT: dev
+  LOG_FORMAT: json
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+  OTEL_SEMCONV_STABILITY_OPT_IN: http
+  OTEL_METRICS_EXEMPLAR_FILTER: trace_based
+  MIGRATION_FILE: /migrations/001_init.sql
+x-app: &app
+  restart: unless-stopped
+  stop_grace_period: 25s
+  depends_on:
+    otel-collector:
+      condition: service_started
+services:
+  pricing-db:
+    image: postgres:17.6-alpine
+    environment: {POSTGRES_USER: pricer, POSTGRES_PASSWORD: local-dev, POSTGRES_DB: pricing}
+    volumes: [pricing-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U pricer -d pricing']
+      interval: 3s
+      timeout: 2s
+      retries: 30
+  ingestion-db:
+    image: postgres:17.6-alpine
+    environment: {POSTGRES_USER: pricer, POSTGRES_PASSWORD: local-dev, POSTGRES_DB: ingestion}
+    volumes: [ingestion-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U pricer -d ingestion']
+      interval: 3s
+      timeout: 2s
+      retries: 30
+  pricing:
+    <<: *app
+    build: {context: ., dockerfile: pricing/Dockerfile}
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgres://pricer:local-dev@pricing-db:5432/pricing?sslmode=disable
+    ports: ['127.0.0.1:8081:8081']
+    depends_on:
+      otel-collector: {condition: service_started}
+      pricing-db: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://localhost:8081/readyz']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  ingestion:
+    <<: *app
+    build: {context: ., dockerfile: ingestion/Dockerfile}
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgres://pricer:local-dev@ingestion-db:5432/ingestion?sslmode=disable
+      PRICING_ENGINE_URL: http://pricing:8081
+    ports: ['127.0.0.1:8080:8080']
+    depends_on:
+      otel-collector: {condition: service_started}
+      ingestion-db: {condition: service_healthy}
+      pricing: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, 'http://localhost:8080/readyz']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.137.0
+    command: ['--config=/etc/otelcol/config.yaml']
+    volumes: ['./observability/collector.yaml:/etc/otelcol/config.yaml:ro']
+    ports: ['127.0.0.1:4318:4318']
+    depends_on: [tempo, loki, prometheus]
+  tempo:
+    image: grafana/tempo:2.9.0
+    command: ['-config.file=/etc/tempo.yaml']
+    user: '0'
+    volumes: ['./observability/tempo.yaml:/etc/tempo.yaml:ro', 'tempo:/var/tempo']
+  prometheus:
+    image: prom/prometheus:v3.7.1
+    command: ['--config.file=/etc/prometheus/prometheus.yaml', '--web.enable-remote-write-receiver', '--enable-feature=exemplar-storage', '--storage.tsdb.retention.time=7d']
+    volumes: ['./observability/prometheus.yaml:/etc/prometheus/prometheus.yaml:ro', 'prometheus:/prometheus']
+    ports: ['127.0.0.1:9090:9090']
+  loki:
+    image: grafana/loki:3.5.7
+    command: ['-config.file=/etc/loki/config.yaml']
+    volumes: ['./observability/loki.yaml:/etc/loki/config.yaml:ro', 'loki:/loki']
+  grafana:
+    image: grafana/grafana:12.2.1
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_UNIFIED_ALERTING_ENABLED: 'true'
+    ports: ['127.0.0.1:3000:3000']
+    volumes:
+      - grafana:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on: [tempo, prometheus, loki]
+  alert-receiver:
+    image: python:3.13-alpine
+    command: [python, -u, /scripts/alert_receiver.py]
+    volumes: ['./scripts:/scripts:ro']
+  loadgen:
+    image: python:3.13-alpine
+    profiles: [load]
+    command: ['python', '-u', '/scripts/load.py']
+    environment:
+      INGESTION_URL: http://ingestion:8080
+      PRICING_URL: http://pricing:8081
+      DURATION: ${LOAD_DURATION:-120}
+      RPS: ${LOAD_RPS:-5}
+      FAILURE_EVERY: ${FAILURE_EVERY:-0}
+    volumes: ['./scripts:/scripts:ro']
+    depends_on:
+      ingestion: {condition: service_started}
+      pricing: {condition: service_started}
+volumes:
+  pricing-db:
+  ingestion-db:
+  tempo:
+  prometheus:
+  loki:
+  grafana:

@@ -71,3 +71,37 @@ docker-compose.local.yml
 *.test
 coverage.out
 coverage.html
+
+# Python: генераторы нагрузки, проверки и демонстрации
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Дополнительные локальные артефакты запуска и профилирования
+*.log
+*.pid
+*.pid.lock
+*.prof
+*.pprof
+*.tmp
+coverage.*.out
+coverage.*.html
+
+# Локальные env-конфиги; шаблоны оставляем в репозитории
+.env.*
+!.env.example
+!.env.*.example
+!.env.template
+
+# Compose поддерживает оба расширения конфигурационных файлов
+compose.override.yaml
+compose.override.yml
+compose.local.yaml
+compose.local.yml
+docker-compose.override.yaml
+docker-compose.local.yaml
+
+/ingestion/checkconfig
+/pricing/checkconfig

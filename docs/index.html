@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud Pricer — устройство проекта и запуск демо</title>
+<style>
+  :root { --bg:#fff; --fg:#1f2430; --muted:#606878; --line:#d9dde6; --accent:#2457c5; --code:#f3f5f9; --warn:#fff6e0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171d; --fg:#e4e7ee; --muted:#9aa3b5; --line:#2b3140; --accent:#7aa2f7; --code:#1d222b; --warn:#2b2615; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:32px 20px 80px; }
+  h1 { font-size:1.9rem; margin:0 0 .3em; }
+  h2 { margin-top:2.2em; padding-bottom:.25em; border-bottom:1px solid var(--line); }
+  h3 { margin-top:1.6em; }
+  a { color:var(--accent); }
+  p.lead { color:var(--muted); font-size:1.05rem; }
+  nav ol { padding-left:1.2em; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:6px; padding:12px 14px; overflow-x:auto; font-size:.9rem; line-height:1.45; }
+  code { background:var(--code); padding:.1em .35em; border-radius:4px; font-size:.92em; }
+  pre code { background:none; padding:0; }
+  table { border-collapse:collapse; width:100%; margin:1em 0; font-size:.95rem; }
+  th, td { border:1px solid var(--line); padding:7px 10px; text-align:left; vertical-align:top; }
+  th { background:var(--code); }
+  .note { background:var(--warn); border:1px solid var(--line); border-radius:6px; padding:10px 14px; margin:1em 0; }
+  .step { counter-increment:step; position:relative; padding-left:2.6em; margin:1.6em 0; }
+  .step::before { content:counter(step); position:absolute; left:0; top:0; width:1.9em; height:1.9em; border-radius:50%; background:var(--accent); color:var(--bg); text-align:center; line-height:1.9em; font-weight:600; }
+  .steps { counter-reset:step; }
+  .step h3 { margin:0 0 .3em; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Cloud Pricer</h1>
+<p class="lead">Система расчёта и хранения стоимости потребления облачных ресурсов: два микросервиса на Go, две базы PostgreSQL и полный стек наблюдаемости (метрики, трейсы, логи, алерты).</p>
+
+<nav>
+  <ol>
+    <li><a href="#arch">Устройство проекта</a></li>
+    <li><a href="#obs">Стек наблюдаемости</a></li>
+    <li><a href="#layout">Структура репозитория</a></li>
+    <li><a href="#run">Запуск демонстрации</a></li>
+    <li><a href="#faults">Другие сценарии отказов</a></li>
+    <li><a href="#slo">SLO и алерты</a></li>
+    <li><a href="#trouble">Типичные проблемы</a></li>
+  </ol>
+</nav>
+
+<h2 id="arch">1. Устройство проекта</h2>
+
+<pre>
+Client
+  │
+  ▼
+Ingestion Service (:8080)
+  ├── валидация запроса
+  ├── при ошибке → запись в invalid_metrics (своя БД)
+  └── пересылка в Pricing Engine
+        │
+        ▼
+  Pricing Engine (:8081)
+    ├── POST /v1/usage      считает и сохраняет потребление
+    ├── POST /v1/estimate   только считает, ничего не пишет
+    └── GET  /v1/products   справочник продуктов
+
+  Pricing DB (:5432)            Ingestion DB (:5433)
+    ├── products                  └── invalid_metrics
+    ├── users
+    └── consumption
+</pre>
+
+<table>
+  <tr><th>Компонент</th><th>Роль</th></tr>
+  <tr><td>Ingestion</td><td>Входная точка для клиентов. Проверяет запрос; невалидные сохраняет в свою БД и отвечает 400, валидные передаёт в Pricing.</td></tr>
+  <tr><td>Pricing</td><td>Считает стоимость по каталогу продуктов, сохраняет потребление пользователя в транзакции.</td></tr>
+  <tr><td>Pricing DB</td><td>Каталог продуктов, пользователи, потребление.</td></tr>
+  <tr><td>Ingestion DB</td><td>Только журнал отклонённых запросов.</td></tr>
+</table>
+
+<p>Пробы: <code>GET /healthz</code> — liveness; <code>GET /readyz</code> — доступность БД (у Ingestion ещё и Pricing). При отказе зависимости readiness возвращает 503, liveness остаётся 200. Пробы не входят в RED и SLO.</p>
+<p>Контракты: <a href="../openapi.yaml">openapi.yaml</a>, семантические атрибуты телеметрии — <a href="../SEMCONV.md">SEMCONV.md</a>.</p>
+
+<h2 id="obs">2. Стек наблюдаемости</h2>
+
+<pre>
+Go HTTP / repository / slog
+       │  OpenTelemetry SDK: traces + metrics + logs
+       ▼  OTLP/HTTP :4318
+OpenTelemetry Collector
+       ├─ OTLP/gRPC ───────────── Tempo        (трейсы)
+       ├─ Prometheus remote_write ─ Prometheus  (метрики)
+       └─ OTLP/HTTP ───────────── Loki         (логи)
+                                     ▲
+                      Grafana (3 provisioned Data Sources)
+</pre>
+
+<ul>
+  <li>Приложения не отдают <code>/metrics</code>, Prometheus их не скрейпит: всё идёт через OTLP в Collector.</li>
+  <li>Логи создаются через otelslog и Logs SDK, а не собираются из stdout. Каждая запись несёт TraceID, поэтому из лога можно перейти к трейсу.</li>
+  <li>SQL-запросы покрыты спанами: чтение каталога, upsert пользователя, транзакция consumption, запись в invalid_metrics.</li>
+  <li>Трейсы сохраняются на 100% (учебное окружение), retention телеметрии — 7 дней.</li>
+  <li>Алерты: шесть Grafana-managed правил в папке <b>Cloud Pricer</b>; уведомления уходят в локальный webhook <code>alert-receiver</code>.</li>
+</ul>
+
+<h3>Дашборды Grafana</h3>
+<table>
+  <tr><th>Дашборд</th><th>Что показывает</th></tr>
+  <tr><td><a href="http://localhost:3000/d/cloud-pricer-overview">Cloud Pricer · RED &amp; SLO</a></td><td>RPS, коды ответов, p50/p95/p99, DB p95, бизнес-метрики, SLI, error budget, логи. Переключатель <code>service</code> выбирает Ingestion или Pricing.</td></tr>
+  <tr><td><a href="http://localhost:3000/d/cloud-pricer-ingestion">Ingestion</a></td><td>Метрики Ingestion отдельно.</td></tr>
+  <tr><td><a href="http://localhost:3000/d/cloud-pricer-pricing">Pricing</a></td><td>Метрики Pricing отдельно.</td></tr>
+</table>
+
+<h2 id="layout">3. Структура репозитория</h2>
+<table>
+  <tr><th>Путь</th><th>Содержимое</th></tr>
+  <tr><td><code>ingestion/</code>, <code>pricing/</code></td><td>Код сервисов, миграции, Dockerfile, тесты.</td></tr>
+  <tr><td><code>compose.yaml</code></td><td>Весь стек: сервисы, БД, Collector, Tempo, Prometheus, Loki, Grafana, alert-receiver, loadgen.</td></tr>
+  <tr><td><code>observability/</code></td><td>Конфигурации Collector, Tempo, Loki, Prometheus; provisioning Grafana (datasources, дашборды, правила алертов).</td></tr>
+  <tr><td><code>observability.sh</code></td><td>Единая точка управления: up, down, load, demo, verify, stop/start, logs, ps.</td></tr>
+  <tr><td><code>scripts/</code></td><td><code>load.py</code> — нагрузка, <code>fault_demo.py</code> — сценарии отказов, <code>verify.py</code> — сквозная проверка сигналов, <code>alert_receiver.py</code> — приёмник уведомлений.</td></tr>
+  <tr><td><code>docs/demo/</code></td><td>Готовая демонстрация со скриншотами: <a href="demo/index.html">demo/index.html</a>.</td></tr>
+</table>
+
+<h2 id="run">4. Запуск демонстрации</h2>
+
+<p>Требуются: Docker с доступным daemon и Docker Compose, Python 3. Если установлена Colima, скрипт сам использует её сокет и запускает VM. Порты открыты только на localhost.</p>
+
+<div class="steps">
+
+<div class="step">
+<h3>Поднять стек</h3>
+<pre><code>./observability.sh up
+python3 scripts/verify.py     # необязательно: проверка всех сигналов и корреляции</code></pre>
+<p>Grafana: <a href="http://localhost:3000">http://localhost:3000</a>, логин и пароль <code>admin / admin</code>.</p>
+</div>
+
+<div class="step">
+<h3>Показать нормальный трафик</h3>
+<pre><code>LOAD_DURATION=360 ./observability.sh load</code></pre>
+<p>Откройте дашборд <a href="http://localhost:3000/d/cloud-pricer-overview">RED &amp; SLO</a>. Видны RPS, задержки, SLI и error budget. Данные появляются после первых завершённых запросов.</p>
+</div>
+
+<div class="step">
+<h3>Показать ошибки клиента</h3>
+<pre><code>LOAD_DURATION=180 FAILURE_EVERY=4 ./observability.sh load</code></pre>
+<p>Каждый 4-й запрос идёт с неизвестным <code>product_id</code> и получает 404. Ответы 4xx не расходуют бюджет доступности, алерты не срабатывают: ошибка клиента — не авария сервиса.</p>
+</div>
+
+<div class="step">
+<h3>Пройти по пути запроса</h3>
+<p>В Grafana откройте <b>Explore → Loki</b>, выберите запись лога и нажмите <b>TraceID / View trace</b>. В Tempo виден трейс: Ingestion → Pricing → SQL.</p>
+</div>
+
+<div class="step">
+<h3>Устроить аварию</h3>
+<pre><code>./observability.sh demo pricing-db --hold 150
+./observability.sh logs alert-receiver</code></pre>
+<p>Сценарий идёт около 3 минут: 10 с нормальной нагрузки, остановка БД Pricing на 150 с, восстановление и ещё 15 с запросов. Пока БД недоступна, Pricing отвечает 500, Ingestion — 502.</p>
+<p>В <b>Alerting → Alert rules</b> следите за переходами Normal → Pending → Firing. Ориентиры от остановки БД: Pending через 15–30 с, оба availability-алерта в Firing через 75–90 с. В логах alert-receiver появляется JSON с уведомлением firing, после восстановления — resolved.</p>
+</div>
+
+<div class="step">
+<h3>Остановить</h3>
+<pre><code>./observability.sh down        # данные в volumes сохраняются
+./observability.sh shutdown    # дополнительно останавливает VM Colima, если она есть</code></pre>
+</div>
+
+</div>
+
+<div class="note">
+Алерты остаются в Firing, пока ошибочные запросы не выйдут из 5-минутного окна. Перед повторным показом подождите не меньше 6 минут и прогоните нормальную нагрузку.
+</div>
+
+<p>Готовый пошаговый показ без запуска — <a href="demo/index.html">demo/index.html</a>.</p>
+
+<h2 id="faults">5. Другие сценарии отказов</h2>
+
+<p>Каждый сценарий: baseline → остановка компонента → проверки → выдержка → восстановление. При ошибке или Ctrl+C остановленный компонент возвращается автоматически. Данные не удаляются.</p>
+
+<table>
+  <tr><th>Команда</th><th>Ожидаемые пробы</th><th>Что видно</th></tr>
+  <tr><td><code>demo pricing-db</code></td><td>оба <code>/healthz</code>=200, оба <code>/readyz</code>=503</td><td>Ingestion usage=502, у Pricing ошибки БД; падает SLO.</td></tr>
+  <tr><td><code>demo ingestion-db</code></td><td>Ingestion readiness=503, Pricing readiness=200</td><td>Валидный usage=200, невалидный=400; ошибка записи invalid_metrics в Loki.</td></tr>
+  <tr><td><code>demo pricing</code></td><td>Pricing недоступен; Ingestion healthz=200, readyz=503</td><td>Ingestion usage=502, upstream-ошибки в трейсе.</td></tr>
+  <tr><td><code>demo ingestion</code></td><td>Ingestion недоступен; пробы Pricing=200</td><td>Ошибки соединения у клиента; для алерта об отсутствии телеметрии нужен <code>--hold 210</code>.</td></tr>
+  <tr><td><code>demo otel-collector</code></td><td>пробы обоих сервисов=200</td><td>API работает, доставка телеметрии прерывается и возобновляется.</td></tr>
+  <tr><td><code>demo all</code></td><td>—</td><td>Все сценарии по очереди.</td></tr>
+</table>
+
+<pre><code># длительности в секундах: baseline / отказ / нагрузка после восстановления
+./observability.sh demo pricing --warmup 15 --hold 120 --recovery 30 --rps 5
+
+# ручное управление в двух терминалах
+./observability.sh stop pricing-db
+./observability.sh start pricing-db
+./observability.sh ps
+./observability.sh demo --help</code></pre>
+
+<h2 id="slo">6. SLO и алерты</h2>
+<p>Для каждого сервиса: не менее 99% ответов с кодом &lt;500 за 5 минут и не менее 95% запросов быстрее 500 мс за 5 минут. Правила проверяются каждые 10 с, нарушение дольше 1 минуты переводит алерт в Firing. Шестое правило срабатывает при отсутствии телеметрии.</p>
+
+<h2 id="trouble">7. Типичные проблемы</h2>
+<table>
+  <tr><th>Симптом</th><th>Причина и действие</th></tr>
+  <tr><td>Дашборд пустой</td><td>Нет завершённых запросов. Запустите <code>./observability.sh load</code>.</td></tr>
+  <tr><td>Нагрузка «зависла» на старте</td><td>Генератор ждёт <code>/readyz</code> обоих сервисов. Запускайте нагрузку до остановки компонента.</td></tr>
+  <tr><td>Компонент остался остановленным (SIGKILL, закрытие VM)</td><td><code>./observability.sh start &lt;компонент&gt;</code> или <code>./observability.sh up</code>.</td></tr>
+  <tr><td>Пароль Grafana не <code>admin</code></td><td>Он хранится в volume с первого запуска. Задайте <code>GRAFANA_ADMIN_PASSWORD</code> при первом <code>up</code> и передайте ту же переменную в <code>verify.py</code>.</td></tr>
+  <tr><td>Алерты не гаснут после восстановления</td><td>Ошибки ещё в 5-минутном окне. Подождите около 6 минут.</td></tr>
+</table>
+
+</main>
+</body>
+</html>

@@ -3,6 +3,9 @@ package usage
 import (
 	"context"
 	"fmt"
+	"github.com/cloud-pricer/pricing/internal/apperr"
+	"github.com/cloud-pricer/shared/telemetry"
+	"math"
 
 	"github.com/cloud-pricer/shared/types"
 )
@@ -38,7 +41,7 @@ func (s *Service) Process(ctx context.Context, req *types.UsageRequest) (*types.
 	for _, item := range req.Items {
 		p, ok := products[item.ProductID]
 		if !ok {
-			return nil, fmt.Errorf("product %q not found", item.ProductID)
+			return nil, &apperr.ProductNotFoundError{ProductID: item.ProductID}
 		}
 		itemTotal := round2(item.Quantity * p.PricePerUnit)
 		breakdown = append(breakdown, types.UsageLineItem{
@@ -57,6 +60,7 @@ func (s *Service) Process(ctx context.Context, req *types.UsageRequest) (*types.
 		return nil, fmt.Errorf("save consumption: %w", err)
 	}
 
+	telemetry.RecordItems(ctx, "usage", len(req.Items))
 	return &types.UsageResponse{
 		Status:     "ok",
 		UserID:     req.UserID,
@@ -65,4 +69,4 @@ func (s *Service) Process(ctx context.Context, req *types.UsageRequest) (*types.
 	}, nil
 }
 
-func round2(v float64) float64 { return float64(int(v*100+0.5)) / 100 }
+func round2(v float64) float64 { return math.Round(v*100) / 100 }

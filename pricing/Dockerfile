@@ -1,12 +1,13 @@
-FROM golang:1.22-alpine AS builder
+FROM golang:1.25.3-alpine AS builder
 WORKDIR /app
-COPY go.work go.work.sum* ./
+ENV GOWORK=off
 COPY shared/ ./shared/
 COPY pricing/ ./pricing/
 WORKDIR /app/pricing
-RUN go build -o /bin/pricing ./cmd/main.go
+RUN go mod download
+RUN CGO_ENABLED=0 go build -o /bin/pricing ./cmd/main.go
 
-FROM alpine:3.19
+FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata wget
 COPY --from=builder /bin/pricing /bin/pricing
 COPY --from=builder /app/pricing/migrations/ /migrations/

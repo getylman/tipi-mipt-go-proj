@@ -13,14 +13,14 @@ import (
 func TestEstimate_Success(t *testing.T) {
 	resp, err := estimate.NewService(&mocks.ProductStore{
 		Products: map[string]types.Product{
-			"vcpu":    {ID: "vcpu",    PricePerUnit: 2.50},
-			"ram_gb":  {ID: "ram_gb",  PricePerUnit: 0.80},
+			"vcpu":    {ID: "vcpu", PricePerUnit: 2.50},
+			"ram_gb":  {ID: "ram_gb", PricePerUnit: 0.80},
 			"disk_gb": {ID: "disk_gb", PricePerUnit: 0.15},
 		},
 	}).Calculate(context.Background(), &types.EstimateRequest{
 		Items: []types.UsageItem{
-			{ProductID: "vcpu",    Quantity: 4},   // 10.00
-			{ProductID: "ram_gb",  Quantity: 16},  // 12.80
+			{ProductID: "vcpu", Quantity: 4},      // 10.00
+			{ProductID: "ram_gb", Quantity: 16},   // 12.80
 			{ProductID: "disk_gb", Quantity: 100}, // 15.00
 		},
 	})

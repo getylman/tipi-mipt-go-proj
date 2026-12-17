@@ -3,6 +3,9 @@ package estimate
 import (
 	"context"
 	"fmt"
+	"github.com/cloud-pricer/pricing/internal/apperr"
+	"github.com/cloud-pricer/shared/telemetry"
+	"math"
 
 	"github.com/cloud-pricer/shared/types"
 )
@@ -28,7 +31,7 @@ func (s *Service) Calculate(ctx context.Context, req *types.EstimateRequest) (*t
 
 	for _, item := range req.Items {
 		if _, ok := products[item.ProductID]; !ok {
-			return nil, fmt.Errorf("product %q not found", item.ProductID)
+			return nil, &apperr.ProductNotFoundError{ProductID: item.ProductID}
 		}
 	}
 
@@ -46,10 +49,11 @@ func (s *Service) Calculate(ctx context.Context, req *types.EstimateRequest) (*t
 		total += itemTotal
 	}
 
+	telemetry.RecordItems(ctx, "estimate", len(req.Items))
 	return &types.EstimateResponse{
 		TotalPrice: round2(total),
 		Breakdown:  breakdown,
 	}, nil
 }
 
-func round2(v float64) float64 { return float64(int(v*100+0.5)) / 100 }
+func round2(v float64) float64 { return math.Round(v*100) / 100 }

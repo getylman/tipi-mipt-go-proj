@@ -1,0 +1,4 @@
+global:
+  scrape_interval: 15s
+# Application metrics arrive only via SDK -> OTLP Collector -> remote_write.
+scrape_configs: []

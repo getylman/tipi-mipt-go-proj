@@ -1,6 +1,6 @@
 module github.com/cloud-pricer/tools/check-config
 
-go 1.22
+go 1.23.0
 
 require (
 	github.com/cloud-pricer/ingestion v0.0.0

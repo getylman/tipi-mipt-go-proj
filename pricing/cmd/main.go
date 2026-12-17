@@ -1,8 +1,13 @@
 package main
 
 import (
-	"log/slog"
+	"context"
+	"fmt"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
 	"net/http"
+	"os"
+	"time"
 
 	"github.com/cloud-pricer/pricing/config"
 	sqlcdb "github.com/cloud-pricer/pricing/db/sqlc"
@@ -11,26 +16,50 @@ import (
 	"github.com/cloud-pricer/pricing/internal/repository"
 	"github.com/cloud-pricer/pricing/internal/usage"
 	"github.com/cloud-pricer/shared/logger"
+	"github.com/cloud-pricer/shared/telemetry"
 )
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	cfg := config.MustValidate()
 
+	shutdown, err := telemetry.Init(context.Background(), "pricing", cfg.Environment)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "telemetry init:", err)
+		return 1
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := shutdown(ctx); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	}()
 	log := logger.New(cfg.LogLevel, cfg.LogFormat)
-	log.Info("starting pricing engine", "port", cfg.HTTPPort)
+	startupCtx, startupSpan := otel.Tracer("cloud-pricer/lifecycle").Start(context.Background(), "service.start")
+	defer startupSpan.End()
+	fail := func(msg string, err error) int {
+		log.ErrorContext(startupCtx, msg, "err", err)
+		fmt.Fprintf(os.Stderr, "%s: %v\n", msg, err)
+		startupSpan.RecordError(err)
+		startupSpan.SetStatus(codes.Error, msg)
+		return 1
+	}
+	log.InfoContext(startupCtx, "starting pricing engine", "port", cfg.HTTPPort)
 
 	db, err := repository.Connect(cfg.DatabaseURL)
 	if err != nil {
-		log.Error("db connect", "err", err)
-		return
+		return fail("db connect", err)
 	}
 	defer db.Close()
 
 	if err := repository.Migrate(db, cfg.MigrationFile); err != nil {
-		log.Error("migration", "err", err)
-		return
+		return fail("migration", err)
 	}
-	log.Info("database ready")
+	log.InfoContext(startupCtx, "database ready")
 
 	q := sqlcdb.New(db)
 	productRepo := repository.NewProductRepository(q)
@@ -42,20 +71,15 @@ func main() {
 	h := handler.New(log, usageSvc, estimateSvc, productRepo)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/usage", h.Usage)
-	mux.HandleFunc("POST /v1/estimate", h.Estimate)
-	mux.HandleFunc("GET /v1/products", h.ListProducts)
-	mux.HandleFunc("GET /health", h.Health)
+	telemetry.Register(mux, "POST /v1/usage", h.Usage, log)
+	telemetry.Register(mux, "POST /v1/estimate", h.Estimate, log)
+	telemetry.Register(mux, "GET /v1/products", h.ListProducts, log)
+	telemetry.Probes(mux, db, "")
 
-	log.Info("server ready", "addr", ":"+cfg.HTTPPort)
-	if err := http.ListenAndServe(":"+cfg.HTTPPort, requestLogger(log, mux)); err != nil {
-		log.Error("server", "err", err)
+	log.InfoContext(startupCtx, "server ready", "addr", ":"+cfg.HTTPPort)
+	startupSpan.End()
+	if err := telemetry.Serve(":"+cfg.HTTPPort, mux, cfg.ShutdownTimeout, log); err != nil {
+		return fail("server", err)
 	}
-}
-
-func requestLogger(log *slog.Logger, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		log.Debug("request", "method", r.Method, "path", r.URL.Path)
-		next.ServeHTTP(w, r)
-	})
+	return 0
 }

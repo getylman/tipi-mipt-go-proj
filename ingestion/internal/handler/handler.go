@@ -1,11 +1,14 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 
+	"github.com/cloud-pricer/ingestion/internal/client"
 	"github.com/cloud-pricer/ingestion/internal/validator"
 	"github.com/cloud-pricer/shared/apierror"
 	"github.com/cloud-pricer/shared/types"
@@ -28,34 +31,34 @@ func New(log *slog.Logger, v *validator.Validator, p PricingClient, inv InvalidS
 func (h *Handler) Usage(w http.ResponseWriter, r *http.Request) {
 	var raw json.RawMessage
 	if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
-		h.log.Warn("usage: decode failed", "error", err)
+		h.log.WarnContext(r.Context(), "usage: decode failed", "error", err)
 		apierror.ValidationError(w, "invalid JSON body", nil)
 		return
 	}
 
 	var req types.UsageRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
-		h.saveInvalid(raw, "failed to parse usage request: "+err.Error())
+		h.saveInvalid(r.Context(), raw, "failed to parse usage request: "+err.Error())
 		apierror.ValidationError(w, "invalid request format", nil)
 		return
 	}
 
 	if err := h.validator.ValidateUsage(&req); err != nil {
-		h.saveInvalid(raw, err.Error())
+		h.saveInvalid(r.Context(), raw, err.Error())
 		apierror.ValidationError(w, err.Error(), nil)
 		return
 	}
 
-	h.log.Info("usage: forwarding", "user_id", req.UserID)
+	h.log.InfoContext(r.Context(), "usage: forwarding", "user_id", req.UserID)
 
 	resp, err := h.pricing.Usage(r.Context(), &req)
 	if err != nil {
-		h.log.Error("usage: upstream error", "error", err)
-		apierror.UpstreamError(w, "pricing engine unavailable")
+		h.log.ErrorContext(r.Context(), "usage: upstream error", "error", err)
+		respondPricingError(w, err)
 		return
 	}
 
-	h.log.Info("usage: done", "user_id", req.UserID, "total", resp.TotalPrice)
+	h.log.InfoContext(r.Context(), "usage: done", "user_id", req.UserID, "total", resp.TotalPrice)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
 }
@@ -69,27 +72,36 @@ func (h *Handler) Estimate(w http.ResponseWriter, r *http.Request) {
 
 	var req types.EstimateRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
-		h.saveInvalid(raw, "failed to parse estimate request: "+err.Error())
+		h.saveInvalid(r.Context(), raw, "failed to parse estimate request: "+err.Error())
 		apierror.ValidationError(w, "invalid request format", nil)
 		return
 	}
 
 	if err := h.validator.ValidateEstimate(&req); err != nil {
-		h.saveInvalid(raw, err.Error())
+		h.saveInvalid(r.Context(), raw, err.Error())
 		apierror.ValidationError(w, err.Error(), nil)
 		return
 	}
 
 	resp, err := h.pricing.Estimate(r.Context(), &req)
 	if err != nil {
-		h.log.Error("estimate: upstream error", "error", err)
-		apierror.UpstreamError(w, "pricing engine unavailable")
+		h.log.ErrorContext(r.Context(), "estimate: upstream error", "error", err)
+		respondPricingError(w, err)
 		return
 	}
 
-	h.log.Info("estimate: done", "total", resp.TotalPrice)
+	h.log.InfoContext(r.Context(), "estimate: done", "total", resp.TotalPrice)
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(resp)
+}
+
+func respondPricingError(w http.ResponseWriter, err error) {
+	var se *client.StatusError
+	if errors.As(err, &se) {
+		apierror.Respond(w, se.Status, se.Code, se.Message, nil)
+		return
+	}
+	apierror.UpstreamError(w, "pricing engine unavailable")
 }
 
 func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
@@ -97,8 +109,8 @@ func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 }
 
-func (h *Handler) saveInvalid(payload interface{}, reason string) {
-	if err := h.invalid.Save(payload, reason); err != nil {
-		h.log.Error("save invalid metric failed", "error", err)
+func (h *Handler) saveInvalid(ctx context.Context, payload interface{}, reason string) {
+	if err := h.invalid.Save(ctx, payload, reason); err != nil {
+		h.log.ErrorContext(ctx, "save invalid metric failed", "error", err)
 	}
 }

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
-	"log/slog"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/codes"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/cloud-pricer/ingestion/config"
 	"github.com/cloud-pricer/ingestion/internal/client"
@@ -13,22 +16,47 @@ import (
 	"github.com/cloud-pricer/ingestion/internal/invalid"
 	"github.com/cloud-pricer/ingestion/internal/validator"
 	"github.com/cloud-pricer/shared/logger"
+	"github.com/cloud-pricer/shared/telemetry"
 	_ "github.com/lib/pq"
 )
 
 func main() {
+	os.Exit(run())
+}
+
+func run() int {
 	cfg := config.MustValidate()
 
+	shutdown, err := telemetry.Init(context.Background(), "ingestion", cfg.Environment)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "telemetry init:", err)
+		return 1
+	}
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := shutdown(ctx); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
+	}()
 	log := logger.New(cfg.LogLevel, cfg.LogFormat)
-	log.Info("starting ingestion service", "port", cfg.HTTPPort)
+	startupCtx, startupSpan := otel.Tracer("cloud-pricer/lifecycle").Start(context.Background(), "service.start")
+	defer startupSpan.End()
+	fail := func(msg string, err error) int {
+		log.ErrorContext(startupCtx, msg, "err", err)
+		fmt.Fprintf(os.Stderr, "%s: %v\n", msg, err)
+		startupSpan.RecordError(err)
+		startupSpan.SetStatus(codes.Error, msg)
+		return 1
+	}
+	log.InfoContext(startupCtx, "starting ingestion service", "port", cfg.HTTPPort)
 
 	db, err := connectAndMigrate(cfg.DatabaseURL, cfg.MigrationFile)
 	if err != nil {
-		log.Error("db", "err", err)
-		return
+		return fail("db", err)
 	}
 	defer db.Close()
-	log.Info("database ready")
+	log.InfoContext(startupCtx, "database ready")
 
 	h := handler.New(
 		log,
@@ -38,14 +66,16 @@ func main() {
 	)
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/usage", h.Usage)
-	mux.HandleFunc("POST /v1/estimate", h.Estimate)
-	mux.HandleFunc("GET /health", h.Health)
+	telemetry.Register(mux, "POST /v1/usage", h.Usage, log)
+	telemetry.Register(mux, "POST /v1/estimate", h.Estimate, log)
+	telemetry.Probes(mux, db, cfg.PricingEngineURL)
 
-	log.Info("server ready", "addr", ":"+cfg.HTTPPort)
-	if err := http.ListenAndServe(":"+cfg.HTTPPort, requestLogger(log, mux)); err != nil {
-		log.Error("server", "err", err)
+	log.InfoContext(startupCtx, "server ready", "addr", ":"+cfg.HTTPPort)
+	startupSpan.End()
+	if err := telemetry.Serve(":"+cfg.HTTPPort, mux, cfg.ShutdownTimeout, log); err != nil {
+		return fail("server", err)
 	}
+	return 0
 }
 
 func connectAndMigrate(dsn, migrationFile string) (*sql.DB, error) {
@@ -65,11 +95,4 @@ func connectAndMigrate(dsn, migrationFile string) (*sql.DB, error) {
 		return nil, fmt.Errorf("run migration: %w", err)
 	}
 	return db, nil
-}
-
-func requestLogger(log *slog.Logger, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		log.Debug("request", "method", r.Method, "path", r.URL.Path)
-		next.ServeHTTP(w, r)
-	})
 }
